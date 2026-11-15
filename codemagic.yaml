@@ -19,8 +19,11 @@ workflows:
     scripts:
       - name: Preparer le dossier web
         script: |
+          # v5.1 : les fichiers de l'app sont dans v5.1-test (la racine reste la version web en ligne)
           rm -rf www && mkdir www
-          cp -R index.html css js fonts *.js www/
+          cp -R v5.1-test/index.html v5.1-test/css v5.1-test/js v5.1-test/fonts v5.1-test/*.js www/
+          sed -i '' 's/PadelPulse v5.1 (test)/PadelPulse v5.1/' www/index.html
+          grep -n "PadelPulse v5.1" www/index.html
       - name: Installer les dependances
         script: npm install
       - name: Creer le projet iOS
@@ -49,7 +52,7 @@ workflows:
         script: |
           cd ios/App
           agvtool new-version -all $BUILD_NUMBER
-          agvtool new-marketing-version 1.0.1
+          agvtool new-marketing-version 1.1.0
       - name: Compiler l'IPA
         script: |
           if [ -d "$XCODE_WORKSPACE" ]; then
