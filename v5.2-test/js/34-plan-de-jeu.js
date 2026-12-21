@@ -89,16 +89,24 @@
     };
 
     // ---------- Texte « plan de jeu » contre un joueur ----------
+    // name : un joueur (texte) ou une paire (tableau de 2 noms)
     function buildPrompt(name) {
-        const key = normName(name);
-        const fem = isFemale(name);
-        const him = fem ? ppL('elle', 'haar') : ppL('lui', 'hem');
-        const against = sortByDateDesc(matches.filter(function (m) { return oppNamesOf(m).some(function (o) { return normName(o) === key; }); }));
-        const info = playersDatabase[name] || {};
+        const isPair = Array.isArray(name);
+        const names = isPair ? name : [name];
+        const keys = names.map(normName);
+        const key = keys[0];
+        const fem = !isPair && isFemale(name);
+        const him = isPair ? ppL('eux', 'hen') : (fem ? ppL('elle', 'haar') : ppL('lui', 'hem'));
+        const against = sortByDateDesc(matches.filter(function (m) {
+            const opp = oppNamesOf(m).map(normName);
+            return keys.every(function (k) { return opp.indexOf(k) !== -1; });
+        }));
+        const label = isPair ? names.map(function (n) { const i = playersDatabase[n] || {}; return n + (i.rank ? ' (' + i.rank + ')' : ''); }).join(' & ') : name;
+        const info = isPair ? {} : (playersDatabase[name] || {});
         const L = [];
         L.push(ppL(
-            'Crée-moi un plan de jeu pour mon prochain match de padel contre ' + name + (info.rank ? ' (niveau ' + info.rank + ')' : '') + '. Voici mon historique contre ' + him + ', noté dans mon carnet PadelPulse.',
-            'Maak een spelplan voor mijn volgende padelmatch tegen ' + name + (info.rank ? ' (niveau ' + info.rank + ')' : '') + '. Hier is mijn geschiedenis tegen ' + him + ', bijgehouden in mijn PadelPulse-boek.'));
+            'Crée-moi un plan de jeu pour mon prochain match de padel contre ' + (isPair ? 'la paire ' : '') + label + (info.rank ? ' (niveau ' + info.rank + ')' : '') + '. Voici mon historique contre ' + him + ', noté dans mon carnet PadelPulse.',
+            'Maak een spelplan voor mijn volgende padelmatch tegen ' + (isPair ? 'het duo ' : '') + label + (info.rank ? ' (niveau ' + info.rank + ')' : '') + '. Hier is mijn geschiedenis tegen ' + him + ', bijgehouden in mijn PadelPulse-boek.'));
         L.push('');
         L.push(ppL('Bilan : ', 'Balans: ') + summaryText(against));
         // Ses partenaires
@@ -107,7 +115,7 @@
             const mate = oppNamesOf(m).filter(function (o) { return normName(o) !== key; })[0] || '';
             if (mate && !/^(adversaires?|tegenstanders?)( ?\d)?$/i.test(mate)) (pairs[mate] = pairs[mate] || []).push(m);
         });
-        const pk = Object.keys(pairs).sort(function (a, b) { return pairs[b].length - pairs[a].length; }).slice(0, 4);
+        const pk = isPair ? [] : Object.keys(pairs).sort(function (a, b) { return pairs[b].length - pairs[a].length; }).slice(0, 4);
         if (pk.length) L.push(ppL('Ses partenaires : ', 'Partners: ') + pk.map(function (p) { return name + ' & ' + p + ' (' + summaryText(pairs[p]) + ')'; }).join(' ; '));
         // Mon côté
         const sides = {};
@@ -118,7 +126,7 @@
         });
         const sk = Object.keys(sides);
         if (sk.length) L.push(ppL('Mon côté sur le terrain : ', 'Mijn kant op het terrein: ') + sk.map(function (s) {
-            return (s === 'Gauche' ? ppL('gauche', 'links') : ppL('droite', 'rechts')) + ' (' + sides[s].t + ' ' + ppL('matchs', 'matchen') + ', ' + sides[s].w + ' ' + ppL('gagnés', 'gewonnen') + ')';
+            return (s === 'Gauche' ? ppL('gauche', 'links') : ppL('droite', 'rechts')) + ' (' + sides[s].t + ' ' + ppL('matchs', 'matchen') + ', ' + sides[s].w + ' ' + ppL(sides[s].w > 1 ? 'gagnés' : 'gagné', 'gewonnen') + ')';
         }).join(', '));
         // Points perdus (défaites)
         const lp = {};
@@ -128,6 +136,12 @@
         const lk = Object.keys(lp).sort(function (a, b) { return lp[b] - lp[a]; });
         if (lk.length) L.push(ppL('Où j’ai perdu des points dans mes défaites contre ' + him + ' : ', 'Waar ik punten verloor in mijn nederlagen tegen ' + him + ': ') +
             lk.map(function (k) { return (window.ppLostLabel ? ppLostLabel(k) : k) + ' (' + lp[k] + '×)'; }).join(', '));
+        if (isPair) {
+            const mates = {};
+            against.forEach(function (m) { const p = (m.partner || '').trim(); if (p) (mates[p] = mates[p] || []).push(m); });
+            const mk = Object.keys(mates).sort(function (a, b) { return mates[b].length - mates[a].length; }).slice(0, 4);
+            if (mk.length) L.push(ppL('Mes partenaires contre eux : ', 'Mijn partners tegen hen: ') + mk.map(function (p) { return p + ' (' + summaryText(mates[p]) + ')'; }).join(' ; '));
+        }
         // Matchs (10 derniers)
         L.push('');
         L.push(ppL('Mes derniers matchs contre ' + him + ' :', 'Mijn laatste matchen tegen ' + him + ':'));

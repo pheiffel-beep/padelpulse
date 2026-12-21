@@ -120,8 +120,10 @@
         if (pairList.length) {
             inner += '<p class="text-[11px] font-semibold text-padel-muted mb-1">' + (his() + ppL(' partenaires contre toi', ' partners tegen jou')) + '</p>' +
                 '<div class="space-y-1">' + pairList.map(function (p) {
-                    return '<div class="flex justify-between gap-2 text-[12px]"><span class="text-padel-navy font-semibold truncate">' + esc(name) + ' & ' + esc(p) + '</span>' +
-                        '<span class="text-padel-muted font-bold shrink-0">' + esc(summaryText(pairs[p])) + '</span></div>';
+                    // v5.2 : toucher la paire ouvre sa fiche
+                    const a = encodeURIComponent(name).replace(/'/g, '%27'), b = encodeURIComponent(p).replace(/'/g, '%27');
+                    return '<button type="button" onclick="openPairHistory(decodeURIComponent(\'' + a + '\'),decodeURIComponent(\'' + b + '\'))" class="w-full flex justify-between gap-2 text-[12px] text-left py-0.5"><span class="text-padel-navy font-semibold truncate underline decoration-dotted underline-offset-2">' + esc(name) + ' & ' + esc(p) + '</span>' +
+                        '<span class="text-padel-muted font-bold shrink-0">' + esc(summaryText(pairs[p])) + ' ›</span></button>';
                 }).join('') + '</div>';
         }
         return block(ppL('Pourquoi je perds contre ', 'Waarom ik verlies van ') + him(), inner, 'pp-why');

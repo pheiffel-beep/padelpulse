@@ -177,7 +177,7 @@
         if (box) box.remove();
         grid.insertAdjacentHTML('beforeend',
             card(ppL('Bête noire', 'Lastigste tegenstander'), N.player, N.player ? enc(N.player.name) : '', empty) +
-            card(ppL('Paire la plus difficile', 'Lastigste duo'), N.pair, N.pair ? enc(N.pair.names[0]) : '', empty));
+            card(ppL('Paire la plus difficile', 'Lastigste duo'), N.pair, N.pair ? 'openPairHistory(decodeURIComponent(&quot;' + encodeURIComponent(N.pair.names[0]).replace(/'/g, '%27') + '&quot;),decodeURIComponent(&quot;' + encodeURIComponent(N.pair.names[1]).replace(/'/g, '%27') + '&quot;))' : '', empty));
     }
 
     // ---------- 2. Mon bilan ----------
