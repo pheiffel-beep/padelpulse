@@ -6,6 +6,8 @@
  *
  * 1. Ma progression : % de victoires mois par mois (12 derniers mois avec des matchs au maximum)
  *    + la forme du moment (10 derniers matchs) comparée à la moyenne.
+ * 3. Bête noire : deux cartes dans « Récapitulatif » (joueur et paire contre qui tu perds le plus,
+ *    3 matchs minimum, moins de 50 % de victoires) + une phrase dans « Mon bilan ».
  * 2. Mon bilan : les régularités qui ressortent de tes matchs (partenaires, clubs, côté, adversaires
  *    supérieurs, points perdus, ressenti, conseils…). Une phrase n'apparaît que si elle repose
  *    sur assez de matchs (au moins 3 par groupe comparé, 10 matchs en tout).
@@ -120,6 +122,64 @@
             '<p class="text-[11px] text-padel-muted">' + ppL('% de victoires par mois · en dessous : nombre de matchs', '% overwinningen per maand · eronder: aantal matchen') + '</p>' + trend + '</div>';
     }
 
+
+    // ---------- Bête noire (joueur et paire) ----------
+    // Le plus de défaites contre lui/eux, au moins 3 matchs et moins de 50 % de victoires ;
+    // à égalité, le taux de victoires le plus bas.
+    const OPP_GENERIC = /^(adversaires?|tegenstanders?)( ?\d)?$/i;
+    function nemesis(list) {
+        const P = {}, D = {};
+        list.forEach(function (m) {
+            if (!m.result) return;
+            const names = oppNamesOf(m).map(realName).filter(function (o) { return o && !OPP_GENERIC.test(o); });
+            names.forEach(function (o) {
+                const k = normName(o);
+                if (!P[k]) P[k] = { name: o, t: 0, w: 0, l: 0 };
+                P[k].t++; if (isWin(m)) P[k].w++; if (isLoss(m)) P[k].l++;
+            });
+            if (names.length === 2) {
+                const sorted = names.slice().sort(function (a, b) { return normName(a).localeCompare(normName(b)); });
+                const k = sorted.map(normName).join('|');
+                if (!D[k]) D[k] = { name: sorted.join(' & '), names: sorted, t: 0, w: 0, l: 0 };
+                D[k].t++; if (isWin(m)) D[k].w++; if (isLoss(m)) D[k].l++;
+            }
+        });
+        function pick(map) {
+            return Object.values(map).filter(function (x) { return x.t >= MIN_GROUP && x.l > 0 && x.w / x.t < 0.5; })
+                .sort(function (a, b) { return b.l - a.l || (a.w / a.t) - (b.w / b.t) || b.t - a.t; })[0] || null;
+        }
+        return { player: pick(P), pair: pick(D) };
+    }
+    window.ppNemesis = nemesis;
+    function recLine(x) {
+        const d = x.t - x.w - x.l;
+        return ppL(x.w + 'V' + (d ? ' – ' + d + 'N' : '') + ' – ' + x.l + 'D', x.w + 'W' + (d ? ' – ' + d + 'G' : '') + ' – ' + x.l + 'V');
+    }
+    function nemesisCards(list) {
+        const grid = document.getElementById('stats-summary-grid');
+        if (!grid) return;
+        const N = nemesis(list);
+        const skull = '<path d="M12 2a8 8 0 0 0-8 8c0 3 1.6 5 3 6v3a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-3c1.4-1 3-3 3-6a8 8 0 0 0-8-8z"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/><path d="M10 20v-2M14 20v-2"/>';
+        function card(label, x, onclick, empty) {
+            const body = x
+                ? '<p class="font-extrabold text-[14px] text-padel-navy leading-tight break-words">' + esc(x.name) + '</p>' +
+                  '<div class="flex items-center justify-between gap-1 text-[11px] text-padel-muted"><span>' + esc(recLine(x)) + '</span>' +
+                  '<span class="text-rose-500 font-bold">' + pct(x.w, x.t) + '% ' + ppL('V', 'W') + '</span></div>'
+                : '<p class="font-extrabold text-[14px] text-padel-muted">—</p><p class="text-[11px] text-padel-muted">' + esc(empty) + '</p>';
+            return '<div class="input-bg p-2.5 rounded-2xl border border-padel-border space-y-0.5 min-w-0' + (x ? ' cursor-pointer active:scale-[0.99] transition' : '') + '"' +
+                (x ? ' onclick="' + onclick + '"' : '') + '>' +
+                '<div class="flex items-center gap-1.5 mb-1"><span class="icon-chip chip-rose" style="width:24px;height:24px;border-radius:8px">' + ppSvg(skull, 14) + '</span>' +
+                '<span class="text-[11px] font-bold text-padel-muted leading-tight">' + esc(label) + '</span></div>' + body + '</div>';
+        }
+        const enc = function (n) { return 'openPlayerHistory(decodeURIComponent(&quot;' + encodeURIComponent(n).replace(/'/g, '%27') + '&quot;))'; };
+        const empty = ppL('3 matchs minimum', 'Minstens 3 matchen');
+        let box = document.getElementById('pp-nemesis-cards');
+        if (box) box.remove();
+        grid.insertAdjacentHTML('beforeend',
+            card(ppL('Bête noire', 'Lastigste tegenstander'), N.player, N.player ? enc(N.player.name) : '', empty) +
+            card(ppL('Paire la plus difficile', 'Lastigste duo'), N.pair, N.pair ? enc(N.pair.names[0]) : '', empty));
+    }
+
     // ---------- 2. Mon bilan ----------
     function group(list, keyFn) {
         const map = {};
@@ -163,6 +223,13 @@
                 'Avec ' + B(worst.name) + ', ' + wl(worst) + ' (' + rate(worst) + ' %) : un duo à travailler ou à varier.',
                 'Met ' + B(worst.name) + ': ' + wl(worst) + ' (' + rate(worst) + ' %): een duo om aan te werken of af te wisselen.')]);
         }
+        // Bête noire
+        const N = nemesis(decided);
+        const pairTxt = N.pair ? ppL(' Paire la plus difficile : ' + B(N.pair.name) + ' (' + recLine(N.pair) + ').', ' Lastigste duo: ' + B(N.pair.name) + ' (' + recLine(N.pair) + ').') : '';
+        if (N.player) out.push([9, 'target', ppL(
+            'Ta bête noire : ' + B(N.player.name) + ', ' + N.player.l + ' défaite' + (N.player.l > 1 ? 's' : '') + ' sur ' + N.player.t + ' matchs.',
+            'Je lastigste tegenstander: ' + B(N.player.name) + ', ' + N.player.l + ' ' + (N.player.l > 1 ? 'nederlagen' : 'nederlaag') + ' op ' + N.player.t + ' matchen.') + pairTxt]);
+        else if (N.pair) out.push([8, 'target', pairTxt.trim()]);
         // Clubs
         const clubs = group(decided, function (m) { return (m.location || '').trim(); }).sort(function (a, b) { return rate(b) - rate(a) || b.t - a.t; });
         if (clubs.length > 1 && rate(clubs[0]) - rate(clubs[clubs.length - 1]) >= 20) {
@@ -304,6 +371,7 @@
     updateStats = function () {
         _prevUpdate.apply(this, arguments);
         const list = getFilteredMatches();
+        try { nemesisCards(list); } catch (e) { console.error(e); }
         try { renderProgress(list); } catch (e) { console.error(e); }
         try { renderBilan(list); } catch (e) { console.error(e); }
     };
